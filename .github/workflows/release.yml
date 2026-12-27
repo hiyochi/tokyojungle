@@ -43,10 +43,10 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           INPUT_TAG: ${{ inputs.tag }}
         run: |
-          $tag = switch ($EVENT_NAME) {
-            'release' { $RELEASE_TAG }
-            'push'    { $REF_NAME }
-            default   { $INPUT_TAG }
+          $tag = switch ($env:EVENT_NAME) {
+            'release' { $env:RELEASE_TAG }
+            'push'    { $env:REF_NAME }
+            default   { $env:INPUT_TAG }
           }
           if (-not $tag.StartsWith('v')) { $tag = "v$tag" }
           "tag=$tag" >> $env:GITHUB_OUTPUT
