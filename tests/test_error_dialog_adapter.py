@@ -1,11 +1,15 @@
 """Compile actual title adapter, dialog queue and original error callback."""
 from pathlib import Path
 import mmap
+import struct
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT.parent / "ps3recomp"
+sys.path.insert(0, str(ROOT / "scripts"))
+import tj_region  # noqa: E402
 
 
 def function(text, signature):
@@ -21,9 +25,13 @@ def function(text, signature):
 def main():
     adapter = function((ROOT / "src/main.cpp").read_text(),
                        "static void tj_cellMsgDialogOpenErrorCode(")
+    # The dialog's OK-button callback is the guest function at OPD 0x349518;
+    # its code address moves between releases, the OPD lives in shared .data.
+    callback_func = struct.unpack(
+        ">I", tj_region.read_segment(ROOT / "input/EBOOT.ELF", 0x349518, 8)[:4])[0]
     with (ROOT / "generated/ppu_recomp_000.cpp").open("rb") as file:
         with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
-            start = mapped.find(b"void func_0015F20C(ppu_context* ctx)")
+            start = mapped.find(("void func_%08X(ppu_context* ctx)" % callback_func).encode())
             assert start >= 0
             end = mapped.find(b"\nvoid func_", start + 20)
             callback = mapped[start:end].decode("latin1")
@@ -54,7 +62,7 @@ static void guest(uint32_t opd,uint64_t a0,uint64_t a1,uint64_t a2,uint64_t a3,
     CHECK(!(a2|a3|a4|a5|a6|a7));
     if(opd==0x349518&&a1==0x8000) {
         ppu_context c={};c.gpr[3]=a0;c.gpr[4]=a1;
-        func_0015F20C(&c);
+        CALLBACK_FUNC(&c);
     }
 }
 static int64_t open_error(bool callback=true) {
@@ -101,7 +109,7 @@ int main() {
     with tempfile.TemporaryDirectory(prefix="tj-error-dialog-") as directory:
         temp = Path(directory)
         source = temp / "adapter.cpp"
-        source.write_text(prefix + callback + adapter + exercise)
+        source.write_text(prefix + callback + adapter + exercise.replace('CALLBACK_FUNC', 'func_%08X' % callback_func))
         compiler = r"C:\Program Files\LLVM\bin\clang-cl.exe"
         includes = [f"/I{RUNTIME/path}" for path in ("include", "runtime/ppu", "libs/system")]
         common = [compiler,"/nologo","/O2","/D_CRT_SECURE_NO_WARNINGS"]+includes
