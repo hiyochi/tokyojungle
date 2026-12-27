@@ -17,7 +17,7 @@ rem  Opcoes (repassadas ao scripts\tj_build_all.ps1): -Rebuild, -Game <pasta>,
 rem  -Progress. TJ_NO_PAUSE=1 termina sem "pause" (setup do RecompLauncher).
 rem ==========================================================================
 set "ROOT=%~dp0"
-set "REPO=https://github.com/SilvioDiaz/tokyojungle.git"
+set "REPO=https://github.com/hiyochi/tokyojungle.git"
 if defined TJ_REPO set "REPO=%TJ_REPO%"
 set "SRC=%ROOT%.build\tokyojungle"
 

@@ -2,7 +2,7 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "Tokyo Jungle Recompiled",
-  "repo": "SilvioDiaz/tokyojungle",
+  "repo": "hiyochi/tokyojungle",
   "game": {
     "kind": "folder",
     "label": "Your extracted Tokyo Jungle folder, with PARAM.SFO and USRDIR inside. Supported releases: North American PSN (NPUA80523, put UP9000-NPUA80523_00-TOKYOJUNGLE00001.rap next to or inside the folder), Asian PSN (NPHA80203) and Asian disc (BCAS20233, its EBOOT decrypts without a license).",
