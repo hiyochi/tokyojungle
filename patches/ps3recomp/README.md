@@ -45,4 +45,5 @@ to the extracted folder and the title skips its disc-install flow. Finally, `cel
 (HLE) and `sys_fs_fsync` (syscall 820) treat a read-only stream as a successful no-op instead
 of failing: the syscall layer rejected read-only fds with `CELL_EBADF` outright, and Windows
 `_commit()` rejects a read-only descriptor too (the title printed `failed to sync file
-(8001002A)` for every file it only read).
+(8001002A)` for every file it only read). It also lets `ps3_indirect_call` increment the
+diagnostic `g_indirect_call_count` counter behind the watchdog's `bctrl/2s` column.
