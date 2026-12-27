@@ -54,11 +54,12 @@ static DWORD dispatch_thread;
 #define CHECK(x) do { if(x)++passed;else{++failed;fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x);} }while(0)
 '''
     exercise = r'''
+static s32 expect_button=CELL_MSGDIALOG_BUTTON_OK;
 static void guest(uint32_t opd,uint64_t a0,uint64_t a1,uint64_t a2,uint64_t a3,
                   uint64_t a4,uint64_t a5,uint64_t a6,uint64_t a7) {
     ++calls;
     CHECK(GetCurrentThreadId()==dispatch_thread);
-    CHECK(opd==0x349518&&a0==CELL_MSGDIALOG_BUTTON_OK&&a1==0x8000);
+    CHECK(opd==0x349518&&(int32_t)a0==expect_button&&a1==0x8000);
     CHECK(!(a2|a3|a4|a5|a6|a7));
     if(opd==0x349518&&a1==0x8000) {
         ppu_context c={};c.gpr[3]=a0;c.gpr[4]=a1;
@@ -74,34 +75,105 @@ static int64_t open_error(bool callback=true) {
     tj_cellMsgDialogOpenErrorCode(&c);
     return (int64_t)c.gpr[3];
 }
+static int64_t open_type(uint32_t type) {
+    return cellMsgDialogOpen2(type,(const char*)(uintptr_t)0,
+        (CellMsgDialogCallback)(uintptr_t)0x349518,
+        (void*)(uintptr_t)0x8000,nullptr);
+}
 int main() {
     dispatch_thread=GetCurrentThreadId();g_ps3_guest_caller=guest;
     arena[0x2808C]=1;
+
+    // The adapter's OK dialog stays open until the next sysutil poll, then
+    // answers OK; a second Open2 while it is open is rejected as BUSY.
     CHECK(open_error()==CELL_OK);
     CHECK(calls==0&&arena[0x2808C]==1);
+    CHECK(open_error()==(int64_t)(int32_t)CELL_SYSUTIL_ERROR_BUSY);
     cellMsgDialogDispatchPending();
     CHECK(calls==1&&arena[0x2808C]==0);
     cellMsgDialogDispatchPending();CHECK(calls==1);
+    CHECK(cellMsgDialogClose(1.0f)==CELL_MSGDIALOG_ERROR_DIALOG_NOT_OPENED);
 
-    // Queue capacity must reject cleanly and propagate signed BUSY to the guest.
-    for(int i=0;i<31;++i)CHECK(open_error()==CELL_OK);
-    CHECK(open_error()==(int64_t)(int32_t)CELL_SYSUTIL_ERROR_BUSY);
+    // 0xA1 = OK | disable_cancel | se_normal (the title's install prompt):
+    // the button field is bits 4-6, so 0xA1 is an OK dialog, not "no buttons".
+    expect_button=CELL_MSGDIALOG_BUTTON_OK;
+    CHECK(open_type(0xA1)==CELL_OK);
     CHECK(calls==1);
-    cellMsgDialogDispatchPending();CHECK(calls==32);
+    cellMsgDialogDispatchPending();
+    CHECK(calls==2);
+    CHECK(cellMsgDialogClose(0.0f)==CELL_MSGDIALOG_ERROR_DIALOG_NOT_OPENED);
+
+    // 0x81 has no buttons: it stays open across polls until Close() is called.
+    expect_button=CELL_MSGDIALOG_BUTTON_NONE;
+    CHECK(open_type(0x81)==CELL_OK);
+    cellMsgDialogDispatchPending();
+    CHECK(calls==2);
+    CHECK(open_type(0x81)==(int64_t)(int32_t)CELL_SYSUTIL_ERROR_BUSY);
+    CHECK(cellMsgDialogClose(0.0f)==CELL_OK);
+    CHECK(cellMsgDialogClose(0.0f)==CELL_OK);
+    cellMsgDialogDispatchPending();
+    CHECK(calls==3);
+    CHECK(cellMsgDialogClose(0.0f)==CELL_MSGDIALOG_ERROR_DIALOG_NOT_OPENED);
+    CHECK(cellMsgDialogClose(0.0f)==CELL_MSGDIALOG_ERROR_DIALOG_NOT_OPENED);
+    cellMsgDialogDispatchPending();CHECK(calls==3);
+
+    // YESNO answers the default cursor: YES unless DEFAULT_CURSOR_NO is set.
+    expect_button=CELL_MSGDIALOG_BUTTON_YES;
+    CHECK(open_type(CELL_MSGDIALOG_TYPE_BUTTON_TYPE_YESNO)==CELL_OK);
+    cellMsgDialogDispatchPending();CHECK(calls==4);
+    expect_button=CELL_MSGDIALOG_BUTTON_NO;
+    CHECK(open_type(CELL_MSGDIALOG_TYPE_BUTTON_TYPE_YESNO|
+                    CELL_MSGDIALOG_TYPE_DEFAULT_CURSOR_NO)==CELL_OK);
+    cellMsgDialogDispatchPending();CHECK(calls==5);
+
+    // A progress dialog waits for Close(); Close(5000 ms) delays the close and
+    // a later Close(0) overrides it.
+    expect_button=CELL_MSGDIALOG_BUTTON_NONE;
+    CHECK(cellMsgDialogOpen2(CELL_MSGDIALOG_TYPE_PROGRESSBAR_SINGLE,
+        (const char*)(uintptr_t)0,(CellMsgDialogCallback)(uintptr_t)0x349518,
+        (void*)(uintptr_t)0x8000,nullptr)==CELL_OK);
+    cellMsgDialogDispatchPending();CHECK(calls==5);
+    CHECK(cellMsgDialogClose(5000.0f)==CELL_OK);
+    cellMsgDialogDispatchPending();CHECK(calls==5);
+    CHECK(cellMsgDialogClose(0.0f)==CELL_OK);
+    cellMsgDialogDispatchPending();CHECK(calls==6);
+    CHECK(cellMsgDialogClose(0.0f)==CELL_MSGDIALOG_ERROR_DIALOG_NOT_OPENED);
+
+    // Unknown type bits/button values are rejected without opening a dialog.
+    CHECK(open_type(0x40u)==(int64_t)(int32_t)CELL_MSGDIALOG_ERROR_PARAM);
+    CHECK(open_type(0x10000u)==(int64_t)(int32_t)CELL_MSGDIALOG_ERROR_PARAM);
+    expect_button=CELL_MSGDIALOG_BUTTON_OK;
+    CHECK(open_error()==CELL_OK);
+    cellMsgDialogDispatchPending();CHECK(calls==7);
+
+    // Abort closes a dialog without invoking its callback.
+    expect_button=CELL_MSGDIALOG_BUTTON_NONE;
+    CHECK(open_type(0x81)==CELL_OK);
+    CHECK(cellMsgDialogAbort()==CELL_OK);
+    cellMsgDialogDispatchPending();CHECK(calls==7);
+    CHECK(open_type(0x81)==CELL_OK);
+    CHECK(cellMsgDialogClose(0.0f)==CELL_OK);
+    cellMsgDialogDispatchPending();CHECK(calls==8);
+
+    // Queue capacity must reject cleanly and propagate signed BUSY to the
+    // guest. With no guest caller installed the closed dialog's callback stays
+    // queued, so 31 poll cycles fill the 32-slot ring.
+    expect_button=CELL_MSGDIALOG_BUTTON_OK;
+    g_ps3_guest_caller=nullptr;
+    for(int i=0;i<31;++i) {
+        CHECK(open_error()==CELL_OK);
+        cellMsgDialogDispatchPending();
+    }
+    CHECK(open_error()==(int64_t)(int32_t)CELL_SYSUTIL_ERROR_BUSY);
+    CHECK(open_error()==(int64_t)(int32_t)CELL_SYSUTIL_ERROR_BUSY);
+    CHECK(calls==8);
+    g_ps3_guest_caller=guest;
+    cellMsgDialogDispatchPending();CHECK(calls==8+31);
     CHECK(open_error()==CELL_OK);
     g_ps3_guest_caller=nullptr;
-    cellMsgDialogDispatchPending();CHECK(calls==32);
+    cellMsgDialogDispatchPending();CHECK(calls==8+31);
     g_ps3_guest_caller=guest;
-    cellMsgDialogDispatchPending();CHECK(calls==33);
-
-    CHECK(open_error(false)==CELL_OK);
-    cellMsgDialogDispatchPending();CHECK(calls==33);
-    CHECK(cellMsgDialogOpen2(CELL_MSGDIALOG_TYPE_PROGRESSBAR_SINGLE,
-                            nullptr,nullptr,nullptr,nullptr)==CELL_OK);
-    CHECK(open_error()==(int64_t)(int32_t)CELL_SYSUTIL_ERROR_BUSY);
-    CHECK(cellMsgDialogAbort()==CELL_OK);
-    CHECK(open_error()==CELL_OK);
-    cellMsgDialogDispatchPending();CHECK(calls==34);
+    cellMsgDialogDispatchPending();CHECK(calls==9+31);
     printf("RESULT passed=%d failed=%d callbacks=%d\n",passed,failed,calls);
     return failed?1:0;
 }

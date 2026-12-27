@@ -46,4 +46,12 @@ to the extracted folder and the title skips its disc-install flow. Finally, `cel
 of failing: the syscall layer rejected read-only fds with `CELL_EBADF` outright, and Windows
 `_commit()` rejects a read-only descriptor too (the title printed `failed to sync file
 (8001002A)` for every file it only read). It also lets `ps3_indirect_call` increment the
-diagnostic `g_indirect_call_count` counter behind the watchdog's `bctrl/2s` column.
+diagnostic `g_indirect_call_count` counter behind the watchdog's `bctrl/2s` column. Finally,
+`cellMsgDialog` uses the real `CellMsgDialogType` bit layout (button type is bits 4-6, mask
+`0x70`: `0xA1` is an OK dialog, not "no buttons") and keeps dialogs open across polls: button
+dialogs auto-answer their default button on the next `cellSysutilCheckCallback` (callback gets
+the button result), while dialogs without buttons or with progress bars stay open until
+`cellMsgDialogClose`/`Abort`. `cellMsgDialogClose` returns `CELL_OK` while the dialog is open
+(including while a close/auto-answer is pending) and only `DIALOG_NOT_OPENED` once it closed,
+which stops the title's disc-install state machine from retrying `Close` forever; `Close` also
+replaces a pending auto-answer so its callback reports `CELL_MSGDIALOG_BUTTON_NONE`.
