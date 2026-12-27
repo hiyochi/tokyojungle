@@ -158,3 +158,23 @@
      if (fflush(g_files[fd]) != 0) {
          ctx->gpr[3] = fs_errno_error(errno);
          return;
+--- a/runtime/syscalls/sys_fs.c
++++ b/runtime/syscalls/sys_fs.c
+@@ -1117,9 +1117,16 @@
+         return (int64_t)(int32_t)CELL_EBADF;
+ 
+     sys_fs_fd_info* f = &g_sys_fs_fds[slot];
+-    if (!f->active || !f->fp || !(f->flags & CELL_FS_O_ACCMODE))
++    if (!f->active || !f->fp)
+         return (int64_t)(int32_t)CELL_EBADF;
+ 
++    /* Read-only streams have nothing to flush. Windows _commit() rejects
++     * a read-only descriptor with EBADF while fsync on one succeeds on
++     * the PS3 (and POSIX); titles fsync files they only read before
++     * closing them. */
++    if (!(f->flags & CELL_FS_O_ACCMODE))
++        return CELL_OK;
++
+     errno = 0;
+     if (fflush(f->fp) != 0)
+         return sys_fs_host_error(errno);
