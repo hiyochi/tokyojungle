@@ -251,7 +251,9 @@ maps the disc (`/dev_bdvd/PS3_GAME`) and the HDD game-data directory (`/dev_hdd0
 `/dev_hdd0/game/BCAS20233`) onto the extracted folder. The Asian build defaults to Traditional
 Chinese text (`lang/CH`) with a CJK system font (Microsoft YaHei, then SimSun/other CJK faces);
 `TJ_SYSTEM_LANG=ko|en|jp|chs` or `system_lang=` under `[game]` in `launcher.ini` switches the
-language, and `TJ_FONT_FILE` or `font=` picks another font face.
+language, and `TJ_FONT_FILE` or `font=` picks another font face. The launchers leave the VFS
+writable (they no longer force `PS3_VFS_READONLY`), so the disc-install flow can create and copy
+game data; set `PS3_VFS_READONLY=1` in the environment to force the old read-only VFS.
 
 ## Credits and legal
 
