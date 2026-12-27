@@ -41,4 +41,7 @@ fallback for the Asian release: `TJ_FONT_FILE` selects a face, and Chinese/Korea
 Latin/Japanese fallbacks. It also lets the VFS map extra `/dev_hdd0/game/<id>` directories onto
 the installed game root (`PS3_HDD_GAME_ALIASES`): the Asian disc (`BCAS20233`) checks its
 game-data directory under the PSN title id `NPHA80203`, so both title ids of the region resolve
-to the extracted folder and the title skips its disc-install flow.
+to the extracted folder and the title skips its disc-install flow. Finally, `cellFsFsync` treats
+a read-only stream as a successful no-op instead of calling Windows `_commit()` (which fails
+with `EBADF` and made the title print `failed to sync file (8001002A)` for every file it only
+read).

@@ -104,3 +104,57 @@
              const char* remainder = slash ? slash + 1 : title + title_len;
              snprintf(out, cap, "%s/%s", hdd_game_root, remainder);
              for (char* p = out; *p; p++) if (*p == '\\') *p = '/';
+@@ -255,6 +278,7 @@
+ #define FS_MAX 256
+ static FILE* g_files[FS_MAX];
+ static uint8_t g_fd_usm[FS_MAX];   /* 1 if this fd is an open .usm movie (read tracker) */
++static uint8_t g_fd_writable[FS_MAX];   /* 1 if the fd was opened for writing */
+ static DIR*  g_dirs[FS_MAX];
+ static char  g_dir_path[FS_MAX][1024];   /* host path per open dir (for readdir stat) */
+ static uint8_t g_npdrm_klicense[16];
+@@ -357,6 +381,7 @@
+     if (fd < 0) { fclose(f); ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EIO; return; }
+     if (fd_ptr) vm_write32(fd_ptr, (uint32_t)fd);
+     g_fd_usm[fd] = (strstr(gpath, ".usm") != nullptr) ? 1 : 0;
++    g_fd_writable[fd] = (acc != CELL_FS_O_RDONLY) ? 1 : 0;
+     fprintf(stderr, "[fs] open '%s' -> fd %d\n", gpath, fd);
+     if (getenv("YDKJ_USMBT") && strstr(gpath, ".usm")) {
+         /* Resolve to GUEST functions (raw host RVAs are useless here): this tells us
+@@ -428,6 +453,7 @@
+         rewind(tf);
+         int fd = fd_alloc_file(tf);
+         if (fd < 0) { fclose(tf); ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EIO; return; }
++        g_fd_writable[fd] = 0;
+         if (fd_ptr) vm_write32(fd_ptr, (uint32_t)fd);
+         fprintf(stderr, "[fs] SdataOpen '%s' -> fd %d (NPD decrypted, 0x%zX bytes, magic '%c%c%c%c')\n",
+                 gpath, fd, dec_sz,
+@@ -438,6 +464,7 @@
+     }
+     int fd = fd_alloc_file(f);
+     if (fd < 0) { fclose(f); ctx->gpr[3] = (uint64_t)(int64_t)CELL_FS_EIO; return; }
++    g_fd_writable[fd] = 0;
+     if (fd_ptr) vm_write32(fd_ptr, (uint32_t)fd);
+     fprintf(stderr, "[fs] SdataOpen '%s' -> fd %d (magic %c%c%c%c)\n", gpath, fd,
+             magic[0]?magic[0]:'?', magic[1]?magic[1]:'?', magic[2]?magic[2]:'?', magic[3]?magic[3]:'?');
+@@ -455,6 +482,7 @@
+         fprintf(stderr, "[USMRD] CLOSE usm fd=%d\n", fd);
+     FILE* file = g_files[fd];
+     g_files[fd] = nullptr;
++    g_fd_writable[fd] = 0;
+     g_fd_usm[fd] = 0;
+     ctx->gpr[3] = fclose(file) == 0 ? CELL_OK : fs_errno_error(errno);
+ }
+@@ -832,6 +860,13 @@
+         ctx->gpr[3] = fs_error(CELL_EBADF);
+         return;
+     }
++    /* Read-only streams have nothing to flush. Windows _commit() rejects a
++     * read-only descriptor with EBADF, while fsync on one succeeds on the PS3
++     * (and POSIX); the title fsyncs files it only read before closing them. */
++    if (!g_fd_writable[fd]) {
++        ctx->gpr[3] = CELL_OK;
++        return;
++    }
+     if (fflush(g_files[fd]) != 0) {
+         ctx->gpr[3] = fs_errno_error(errno);
+         return;
