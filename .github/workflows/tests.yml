@@ -16,7 +16,9 @@ concurrency:
 
 jobs:
   python-tests:
-    runs-on: windows-latest
+    # Pinned to windows-2022: windows-latest ships VS 18 whose MSVC STL headers
+    # reject the preinstalled Clang version.
+    runs-on: windows-2022
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
