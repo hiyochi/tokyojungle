@@ -61,6 +61,40 @@
      if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return 0; }
      long size = ftell(f);
      if (size <= 0 || (unsigned long)size > UINT32_MAX ||
+--- a/libs/system/cellGame.c
++++ b/libs/system/cellGame.c
+@@ -29,6 +29,13 @@
+ #  define HOST_STAT_T   struct stat
+ #endif
+ 
++/* hddFreeSizeKB reported by cellGameBootCheck / cellGameDataCheck. The HLE
++ * has no HDD quota, so report a large value (64 GB); the former 1 GB made the
++ * title's disc-install size check fail with
++ * cellGameContentErrorDialog(CELL_GAME_ERRDIALOG_NOSPACE_EXIT) for its ~1.9 GB
++ * of disc content. */
++#define CELL_GAME_HLE_HDD_FREE_SIZE_KB (64u * 1024u * 1024u)
++
+ /* ---------------------------------------------------------------------------
+  * Internal state
+  * -----------------------------------------------------------------------*/
+@@ -315,7 +322,7 @@
+     if (attr_ea) vm_write32(attr_ea, 0);
+ 
+     if (size_ea) {
+-        vm_write32(size_ea + 0, 1024 * 1024);                 /* hddFreeSizeKB = 1 GB */
++        vm_write32(size_ea + 0, CELL_GAME_HLE_HDD_FREE_SIZE_KB); /* hddFreeSizeKB = 64 GB */
+         vm_write32(size_ea + 4, (uint32_t)CELL_GAME_SIZEKB_NOTCALC);
+         vm_write32(size_ea + 8, 0);                           /* sysSizeKB */
+     }
+@@ -431,7 +438,7 @@
+         return CELL_GAME_ERROR_ACCESS_ERROR;
+ 
+     if (size_ea) {
+-        vm_write32(size_ea + 0, 1024 * 1024);
++        vm_write32(size_ea + 0, CELL_GAME_HLE_HDD_FREE_SIZE_KB);
+         vm_write32(size_ea + 4, (uint32_t)CELL_GAME_SIZEKB_NOTCALC);
+         vm_write32(size_ea + 8, 0);
+     }
 --- a/libs/system/cellMsgDialog.c
 +++ b/libs/system/cellMsgDialog.c
 @@ -30,6 +30,7 @@

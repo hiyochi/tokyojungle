@@ -54,4 +54,7 @@ the button result), while dialogs without buttons or with progress bars stay ope
 `cellMsgDialogClose`/`Abort`. `cellMsgDialogClose` returns `CELL_OK` while the dialog is open
 (including while a close/auto-answer is pending) and only `DIALOG_NOT_OPENED` once it closed,
 which stops the title's disc-install state machine from retrying `Close` forever; `Close` also
-replaces a pending auto-answer so its callback reports `CELL_MSGDIALOG_BUTTON_NONE`.
+replaces a pending auto-answer so its callback reports `CELL_MSGDIALOG_BUTTON_NONE`. The free HDD
+space reported by `cellGameBootCheck` / `cellGameDataCheck` is 64 GB instead of 1 GB: the old
+value made the title's disc-install size check fail with
+`cellGameContentErrorDialog(NOSPACE_EXIT)` for its ~1.9 GB of disc content.
