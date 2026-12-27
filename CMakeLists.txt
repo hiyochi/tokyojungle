@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(tokyojungle_recompiled
-    VERSION 0.1.0
+    VERSION 0.3.0
     DESCRIPTION "Tokyo Jungle - Static Recompilation for PC"
     LANGUAGES C CXX
 )

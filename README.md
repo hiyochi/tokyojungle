@@ -4,6 +4,8 @@
 
 **Tokyo Jungle (PS3, 2012) as a native Windows program. No emulator.**
 
+[![Tests](https://github.com/hiyochi/tokyojungle/actions/workflows/tests.yml/badge.svg)](https://github.com/hiyochi/tokyojungle/actions/workflows/tests.yml)
+
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 [**Download BUILD.bat**](../../releases/latest) · [Quick start](#quick-start) · [Português](#português) · [Controls](#controls) · [How it works](#how-it-works)

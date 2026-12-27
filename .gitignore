@@ -76,6 +76,10 @@ tools/launcher/*.obj
 build.log
 dist/
 
+# Local AI/agent tool state
+.commandcode/
+.workbuddy/
+
 # Local saves, trophies and save backups (made from your game, never commit)
 gamedata/
 savedata-backup/
